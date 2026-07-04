@@ -100,7 +100,20 @@ function safeInternalErrorMessage(error) {
 async function route(service, request, url, body) {
   const path = url.pathname
   if (request.method === "GET" && path === "/health") {
-    return { ok: true, service: "memact-access", version: "v0.0" }
+    try {
+      // Evaluate database connectivity using the existing service layer
+      await service.policy(); 
+
+      return {
+        status: "UP",
+        database: "connected",
+        timestamp: new Date().toISOString(),
+        uptime: process.uptime()
+      };
+    } catch (error) {
+      // Throw an AccessError with a 503 status on connection failure
+      throw new AccessError(503, "database_unavailable", `Database connection failure: ${error.message}`);
+    }
   }
   if (request.method === "GET" && path === "/v1/policy") {
     return {
