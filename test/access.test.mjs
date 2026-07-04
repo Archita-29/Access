@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { AccessService } from "../src/service.mjs"
+import { AccessService, matchContributions} from "../src/service.mjs"
 import { JsonFileStore, MemoryStore } from "../src/store.mjs"
 
 test("signup hashes password and returns a session token", async () => {
@@ -239,4 +239,40 @@ test("deleting an app hides it and revokes related keys and permissions", async 
   await service.registerApp(signup.user.id, { name: "delete-me" })
   const recreated = await service.listApps(signup.user.id)
   assert.equal(recreated.apps.length, 1)
+})
+
+test("matchContributions - filters contributions strictly based on dynamic visibility scopes", () => {
+  const sampleData = [
+    { id: 1, content: "Public background insight", visibility: "public", status: "approved" },
+    { id: 2, content: "Top secret profile info", visibility: "private", status: "approved" },
+    { id: 3, content: "App summarization data", visibility: "apps", status: "approved" },
+    { id: 4, content: "Agent autonomous prompt", visibility: "agents", status: "approved" },
+    { id: 5, content: "Unapproved random data", visibility: "public", status: "pending" }
+  ]
+
+  // Scenario 1: Requesting with zero permission scopes (Should only see authorized public assets)
+  const publicOnly = matchContributions(sampleData, "", [], [])
+  assert.equal(publicOnly.length, 1)
+  assert.equal(publicOnly[0].visibility, "public")
+  assert.equal(publicOnly[0].id, 1)
+
+  // Scenario 2: Requesting with memory:read_private scope
+  const privateAccess = matchContributions(sampleData, "", [], ["memory:read_private"])
+  assert.equal(privateAccess.length, 2) // public + private
+  assert.ok(privateAccess.some(c => c.visibility === "private"))
+  assert.ok(privateAccess.some(c => c.visibility === "public"))
+
+  // Scenario 3: Requesting with memory:read_summary scope
+  const appsAccess = matchContributions(sampleData, "", [], ["memory:read_summary"])
+  assert.equal(appsAccess.length, 2) // public + apps
+  assert.ok(appsAccess.some(c => c.visibility === "apps"))
+
+  // Scenario 4: Requesting with memory:read_agents scope
+  const agentsAccess = matchContributions(sampleData, "", [], ["memory:read_agents"])
+  assert.equal(agentsAccess.length, 2) // public + agents
+  assert.ok(agentsAccess.some(c => c.visibility === "agents"))
+
+  // Scenario 5: Saturated complete scope access matching
+  const completeAccess = matchContributions(sampleData, "", [], ["memory:read_private", "memory:read_summary", "memory:read_agents"])
+  assert.equal(completeAccess.length, 4) // all approved records visible
 })

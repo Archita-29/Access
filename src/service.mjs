@@ -990,49 +990,57 @@ export class AccessService {
     }
   }
 
-  async requestContextPacket(apiKey, body = {}, options = {}) {
-    const categories = Array.isArray(body.categories) ? body.categories : []
-    const connectionId = body.connection_id || options.connectionId || ""
-    const access = await this.verifyApiAccess(apiKey, ["memory:read_summary"], categories, connectionId)
+async requestContextPacket(apiKey, body = {}, options = {}) {
+  const categories = Array.isArray(body.categories) ? body.categories : []
+  const connectionId = body.connection_id || options.connectionId || ""
+  
+  // 1. Request verification across ALL valid visibility scopes
+  const requiredScopes = ["memory:read_summary", "memory:read_private", "memory:read_agents"]
+  const access = await this.verifyApiAccess(apiKey, requiredScopes, categories, connectionId)
 
-    let contributions = []
-    if (process.env.MEMACT_ACCESS_BACKEND === "supabase") {
-      const supabaseUrl = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, "")
-      const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
-      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/memact_get_contributions_for_app`, {
-        method: "POST",
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          api_key_input: apiKey,
-          required_scopes_input: ["memory:read_summary"],
-          activity_categories_input: categories
-        })
+  let contributions = []
+  if (process.env.MEMACT_ACCESS_BACKEND === "supabase") {
+    const supabaseUrl = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, "")
+    const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
+    const response = await fetch(`${supabaseUrl}/rest/v1/rpc/memact_get_contributions_for_app`, {
+      method: "POST",
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        api_key_input: apiKey,
+        required_scopes_input: requiredScopes, // 2. Pass all potential scopes to the DB RPC
+        activity_categories_input: categories
       })
-      const text = await response.text()
-      if (!response.ok) {
-        throw new AccessError(response.status, "cap_failed", text)
-      }
-      contributions = JSON.parse(text)
-    } else {
-      const data = await this.store.read()
-      contributions = data.contributions.filter((c) => c.user_id === access.user_id)
+    })
+    const text = await response.text()
+    if (!response.ok) {
+      throw new AccessError(response.status, "cap_failed", text)
     }
-
-    const matched = matchContributions(contributions, body.query || "", categories)
-    return {
-      success: true,
-      context_packet: matched.map((c) => ({
-        id: c.id,
-        content: c.content,
-        contributor_name: c.contributor_name,
-        created_at: c.created_at
-      }))
-    }
+    contributions = JSON.parse(text)
+  } else {
+    const data = await this.store.read()
+    contributions = data.contributions.filter((c) => c.user_id === access.user_id)
   }
+
+  // 3. Extract the actual scopes granted to this application context
+  const allowedScopes = access.scopes || []
+
+  // 4. Pass the allowedScopes array into matchContributions
+  const matched = matchContributions(contributions, body.query || "", categories, allowedScopes)
+  
+  return {
+    success: true,
+    context_packet: matched.map((c) => ({
+      id: c.id,
+      content: c.content,
+      contributor_name: c.contributor_name,
+      created_at: c.created_at
+    }))
+  }
+}  
 
   async listContributions(userId, userToken) {
     let contributions = []
@@ -1653,7 +1661,8 @@ async function callSupabaseRest(path, method = "GET", body = null, headers = {})
   return response.json()
 }
 
-function matchContributions(contributions, query = "", categories = []) {
+// Change the function signature to accept the 4th argument:
+export function matchContributions(contributions, query = "", categories = [], allowedScopes = []) {
   const queryWords = String(query)
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -1662,8 +1671,15 @@ function matchContributions(contributions, query = "", categories = []) {
   const categoryWords = categories.map((c) => String(c).toLowerCase().trim())
 
   return contributions.filter((c) => {
-    if (c.status !== "approved") return false
-    if (!["public", "apps", "agents"].includes(c.visibility)) return false
+    if (c.status !== "approved") return false;
+
+    // 1. Enforce specific visibility mapping based on scopes
+    if (c.visibility === "private" && !allowedScopes.includes("memory:read_private")) return false;
+    if (c.visibility === "apps" && !allowedScopes.includes("memory:read_summary")) return false; 
+    if (c.visibility === "agents" && !allowedScopes.includes("memory:read_agents")) return false;
+
+    // 2. Strict whitelist check (replaces the old fallback array)
+    if (!["public", "apps", "agents", "private"].includes(c.visibility)) return false;
 
     const contentLower = c.content.toLowerCase()
     const matchesCategory = categoryWords.some((cat) => contentLower.includes(cat))

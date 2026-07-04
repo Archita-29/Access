@@ -149,9 +149,12 @@ async function route(service, request, url, body) {
     if (usesSupabaseVerification()) {
       return verifySupabaseApiAccess(request, body)
     }
+    const targetScopes = body?.required_scopes && body.required_scopes.length > 0
+      ? body.required_scopes
+      : ["memory:read_summary", "memory:read_private", "memory:read_agents"];
     return service.verifyApiAccess(
       readMemactApiKey(request),
-      body?.required_scopes || [],
+      targetScopes,
       body?.activity_categories || [],
       body?.connection_id || ""
     )
@@ -281,8 +284,12 @@ function readMemactApiKey(request) {
 }
 
 async function verifySupabaseApiAccess(request, body = {}) {
+  const targetScopes = body?.required_scopes && body.required_scopes.length > 0
+    ? body.required_scopes
+    : ["memory:read_summary", "memory:read_private", "memory:read_agents"];
+
   return callSupabaseRpc(request, "memact_verify_api_key", {
-    required_scopes_input: body?.required_scopes || [],
+    required_scopes_input: targetScopes,
     activity_categories_input: body?.activity_categories || [],
     consent_id_input: body?.connection_id || null
   })
