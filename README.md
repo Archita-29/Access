@@ -24,7 +24,7 @@ When an app requests context using CAP, Access checks if the app is registered a
 ## Development
 
 To install and run tests:
-```powershell
+```sh
 npm install
 npm test
 ```
