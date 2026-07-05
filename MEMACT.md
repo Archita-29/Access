@@ -1,62 +1,56 @@
-# Memact — Access
+# Memact Access
 
-Memact is open identity infrastructure.
+Memact helps you control what apps know about you.
 
-Users own an identity address — like `alice@memact.com`. Apps never own the user's profile. Apps interact with the user's identity address through open, standardized protocols.
+Instead of apps keeping their own profiles of you, you have a single address (like `alice@memact.com`). Apps request permission to read your context or contribute new observations using simple protocols.
 
 ## What Access Does
 
-Access is the **reference implementation of a Memact identity provider**. It is the front door to a user's identity context.
+Access acts as the gatekeeper. It is the server that:
+- Verifies which apps are allowed to ask for information.
+- Manages user consent and scopes.
+- Lets apps contribute observations (Context Contribution Protocol, or CCP).
+- Lets apps request context (Context Access Protocol, or CAP).
 
-Access enforces:
-- **Who** can request context (app authentication and registration)
-- **What** context an app can see (scope and permission enforcement)
-- **How** apps contribute observations (Context Contribution Protocol — CCP)
-- **How** apps request context (Context Access Protocol — CAP)
-- **How** users correct their context (Context Rectification Protocol — CRP)
+## The Core Protocols
 
-## The Three Protocols
+### CAP (Context Access Protocol)
+Apps use CAP to request context. The responses include confidence, freshness, and evidence, so apps know how reliable the data is.
 
-### CAP — Context Access Protocol
-Apps request user context through CAP. Responses include confidence scores, decay status, evidence counts, and entry types — so apps understand the quality of the context they receive.
+### CCP (Context Contribution Protocol)
+Apps use CCP to suggest new information. Suggestions include:
+- An entry type: `declared_fact` (what you say), `user_verified_fact` (what you confirmed), `app_observation` (what was observed), or `app_assumption` (what was guessed).
+- An evidence block explaining where the data came from.
+- A category from the Context registry.
 
-### CCP — Context Contribution Protocol
-Apps contribute observations to a user's identity context through CCP. Contributions include:
-- An `entry_type` (`declared_fact`, `user_verified_fact`, `app_observation`, `app_assumption`)
-- An `evidence` block with source, confidence, and description
-- A category from the Context category registry
-
-All contributions are pending until the user reviews and approves them.
-
-### CRP — Context Rectification Protocol
-Users initiate corrections to their identity context through CRP. User-initiated corrections have the highest trust level and do not require additional approval.
+All app suggestions stay pending until you review and approve them.
 
 ## Provider Independence
 
-Access is a reference implementation — not the only implementation. Any server that correctly implements CAP, CCP, and CRP can act as an identity provider. Users can migrate their identity address from one provider to another without losing their approved context.
+Any server can implement these protocols. You can move your address to another provider without losing your approved data.
 
 ## Architecture
 
 ```
-App → [identity address] → WebFinger Discovery → Access
-                                                   ↓
-                                         Permission Check (scope, consent)
-                                                   ↓
-                             Context (categories) ← Memory (approved context)
-                                                   ↓
-                                         CAP Response (with confidence, decay)
+App -> Address -> WebFinger Discovery -> Access
+                                           |
+                                 Check Permissions
+                                           |
+                                  Retrieve from Memory
+                                           |
+                                  Respond via CAP
 ```
 
 ## Spine
 
 ```
-Access → Context → Memory
-   ↑                 ↑
-  SDK             Contracts
-   ↓
-Notebook (user governance)
+Access -> Context -> Memory
+  ^                   ^
+ SDK              Contracts
+  |
+Notebook (your dashboard)
 ```
 
 ## License
 
-Apache 2.0. The protocol is more important than any single implementation.
+Apache 2.0. The protocol is open and free.
