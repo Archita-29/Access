@@ -912,13 +912,18 @@ export class AccessService {
       const contribution = {
         id: randomId("ctb"),
         user_id: access.user_id,
+        category,
+        field: String(body.field || "").trim(),
+        value: body.value !== undefined ? body.value : content,
         content,
+        entry_type: String(body.entry_type || (contributorType === "user" ? "declared_fact" : "app_observation")).trim(),
         contributor_type: contributorType,
         contributor_name: contributorName,
         status,
         junk_reason: junkReason,
         quality_score: qualityScore,
-        confidence_score: confidenceScore,
+        confidence_score: Number(body.evidence?.confidence ?? body.confidence ?? confidenceScore),
+        evidence: body.evidence || {},
         visibility: String(body.visibility || "private"),
         is_starred: false,
         created_at: timestamp(this.now())
@@ -974,13 +979,18 @@ export class AccessService {
         const contribution = {
           id: randomId("ctb"),
           user_id: access.user_id,
+          category,
+          field: String(body.field || "").trim(),
+          value: body.value !== undefined ? body.value : content,
           content,
+          entry_type: String(body.entry_type || (contributorType === "user" ? "declared_fact" : "app_observation")).trim(),
           contributor_type: contributorType,
           contributor_name: contributorName,
           status,
           junk_reason: junkReason,
           quality_score: qualityScore,
-          confidence_score: confidenceScore,
+          confidence_score: Number(body.evidence?.confidence ?? body.confidence ?? confidenceScore),
+          evidence: body.evidence || {},
           visibility: String(body.visibility || "private"),
           is_starred: false,
           created_at: timestamp(this.now())
@@ -991,81 +1001,6 @@ export class AccessService {
     }
   }
 
-  async rectifyContribution(apiKey, body = {}, options = {}) {
-    const category = String(body.category || "general").trim()
-    const connectionId = body.connection_id || options.connectionId || ""
-    const access = await this.verifyApiAccess(apiKey, ["context:write"], [category], connectionId)
-    
-    const content = String(body.content || "").trim()
-    const targetId = String(body.target_id || "").trim()
-    
-    if (!content) {
-      throw new AccessError(400, "missing_content", "Rectification content is required.")
-    }
-    if (!targetId) {
-      throw new AccessError(400, "missing_target_id", "Rectification target_id is required.")
-    }
-    
-    const contributorType = String(body.contributor_type || "app").trim()
-    const contributorName = String(body.contributor_name || access.app.name || "Connected App").trim()
-    
-    if (process.env.MEMACT_ACCESS_BACKEND === "supabase") {
-      const supabaseUrl = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/+$/, "")
-      const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ""
-      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/memact_rectify_contribution`, {
-        method: "POST",
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          api_key_input: apiKey,
-          content_input: content,
-          target_id_input: targetId,
-          contributor_type_input: contributorType,
-          contributor_name_input: contributorName
-        })
-      })
-      const text = await response.text()
-      if (!response.ok) {
-        // Fallback to normal propose if rectify RPC doesn't exist yet
-        if (response.status === 404 || text.includes("Could not find")) {
-          return this.proposeContribution(apiKey, {
-             ...body,
-             content: `[Rectifies ${targetId}] ${content}`
-          }, options)
-        }
-        throw new AccessError(response.status, "rectify_failed", text)
-      }
-      return JSON.parse(text)
-    } else {
-      return this.mutate(async (data) => {
-        const target = data.contributions.find((c) => c.id === targetId && c.user_id === access.user_id)
-        if (!target) {
-          throw new AccessError(404, "not_found", "Target contribution not found.")
-        }
-        
-        const contribution = {
-          id: randomId("ctb"),
-          user_id: access.user_id,
-          content,
-          rectifies_id: targetId,
-          contributor_type: contributorType,
-          contributor_name: contributorName,
-          status: "pending",
-          junk_reason: null,
-          quality_score: 1.0,
-          confidence_score: 1.0,
-          visibility: String(body.visibility || "private"),
-          is_starred: false,
-          created_at: timestamp(this.now())
-        }
-        data.contributions.push(contribution)
-        return { accepted: true, contribution }
-      })
-    }
-  }
 
   async requestContextPacket(apiKey, body = {}, options = {}) {
     const categories = Array.isArray(body.categories) ? body.categories : []
@@ -1102,10 +1037,13 @@ export class AccessService {
     // Map contributions to Memory Engine format
     const approved_memory_records = contributions.map(c => ({
       id: c.id,
-      value: c.content,
+      field_path: c.field ? `${c.category}.${c.field}` : (c.field_path || c.category || "general"),
+      value: c.value !== undefined ? c.value : c.content,
       source: c.contributor_name,
       status: c.status || "approved",
-      category: c.categories?.[0] || "general",
+      category: c.category || "general",
+      entry_type: c.entry_type || "app_observation",
+      confidence: c.confidence_score !== undefined ? c.confidence_score : 0.9,
       created_at: c.created_at,
       actor: { type: "memact_worker" }
     }))
