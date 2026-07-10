@@ -95,11 +95,17 @@ export function migrateStore(data) {
     audit_log: Array.isArray(base.audit_log) ? base.audit_log : [],
     usage_events: Array.isArray(base.usage_events) ? base.usage_events : [],
     wiki_proposals: Array.isArray(base.wiki_proposals) ? base.wiki_proposals : [],
-    capture_events: Array.isArray(base.capture_events) ? base.capture_events : [],
-    schema_definitions: Array.isArray(base.schema_definitions) ? base.schema_definitions : [],
-    subschema_definitions: Array.isArray(base.subschema_definitions) ? base.subschema_definitions : [],
-    schema_packets: Array.isArray(base.schema_packets) ? base.schema_packets : [],
-    memory_records: Array.isArray(base.memory_records) ? base.memory_records : [],
+
+    capture_events: Array.isArray(base.capture_events) 
+      ? base.capture_events.map(ev => ({ ...ev, database_partition: ev.database_partition || "db_work" }))
+      : [],
+    schema_packets: Array.isArray(base.schema_packets) 
+      ? base.schema_packets.map(p => ({ ...p, database_partition: p.database_partition || "db_work" }))
+      : [],
+    memory_records: Array.isArray(base.memory_records) 
+      ? base.memory_records.map(m => ({ ...m, database_partition: m.database_partition || "db_work" }))
+      : [],
+
     feature_connections: Array.isArray(base.feature_connections) ? base.feature_connections : [],
     feature_registry: Array.isArray(base.feature_registry) ? base.feature_registry : [],
     feature_runs: Array.isArray(base.feature_runs) ? base.feature_runs : []

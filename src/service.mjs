@@ -22,8 +22,6 @@ import {
   unknownCategories,
   unknownScopes
 } from "./policy.mjs"
-import { buildCapPacket } from "../../Memory/src/cap-packet.mjs"
-
 
 
 
@@ -505,6 +503,7 @@ export class AccessService {
     }
     const connectionId = body.connection_id || options.connectionId || ""
     const access = await this.verifyApiAccess(apiKey, ["capture:event_write"], [category], connectionId)
+    const database_partition = options.database_partition || body.database_partition || "db_work"
     return this.mutate(async (data) => {
       const event = {
         id: randomId("evt"),
@@ -544,6 +543,7 @@ export class AccessService {
     const data = await this.store.read()
     assertUser(data, userId)
     const ownedAppIds = new Set(data.apps.filter((app) => app.owner_user_id === userId).map((app) => app.id))
+    const targetPartition = filter.database_partition || "db_work"
     return {
       events: data.capture_events
         .filter((event) => ownedAppIds.has(event.app_id))
@@ -723,6 +723,7 @@ export class AccessService {
     const access = await this.verifyApiAccess(apiKey, ["context:write"], [category], connectionId)
     const now = timestamp(this.now())
     const sourceTrail = normalizeSourceTrail(proposalInput)
+    const database_partition = options.database_partition || body.database_partition || "db_work"
     const contextValue = proposalInput.kind === "raw_signal"
       ? contextFromRawSignal(proposalInput)
       : sanitizeProposalContext(proposalInput.context || proposalInput.value || {})
