@@ -1,6 +1,6 @@
 # Memact Developer API Reference
 
-This document outlines the core HTTP endpoints exposed by the Memact API Gateway (`Access`). External applications and agents use these endpoints to authorize access, request user context packets, propose suggestions, and rectify existing records.
+This document outlines the core HTTP endpoints exposed by the Memact API Gateway (`Access`). External applications and agents use these endpoints to authorize access, request user context packets, and propose suggestions.
 
 ---
 
@@ -102,30 +102,6 @@ Propose new context observations or raw evidence back to the user's registry. Pr
       "proposal_id": "prop_xyz789",
       "status": "pending_user_review",
       "credit_earned": 5.0
-    }
-    ```
-
----
-
-### 🔄 Context Rectification Protocol (CRP)
-Propose a correction, deletion, or request that the gateway forget a specific context entry.
-
-*   **URL:** `POST /v1/contributions/rectify`
-*   **Headers:** Requires `Authorization` and `x-memact-connection-id`.
-*   **Request Body (Forget Request):**
-    ```json
-    {
-      "app_id": "my-client-app",
-      "action": "forget",
-      "field_path": "shopping.shoe_size",
-      "reason": "User requested size preference deletion inside client-app UI."
-    }
-    ```
-*   **Response (200 OK):**
-    ```json
-    {
-      "status": "rectification_queued",
-      "details": "Forget request forwarded to user Yourself Suggestions."
     }
     ```
 

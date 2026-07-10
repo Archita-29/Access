@@ -254,3 +254,44 @@ test("CORS Security: blocks preflight OPTIONS request from an untrusted origin",
     restoreEnv("ALLOWED_ORIGINS", previousAllowed)
   }
 })
+test("GET /health returns 200 and stats on successful database connectivity", async () => {
+  // Mock service that returns a successful promise response for .policy()
+  const mockSuccessService = {
+    policy: async () => ({})
+  }
+
+  const { origin, close } = await listen(createAccessServer(mockSuccessService))
+  try {
+    const response = await fetch(`${origin}/health`)
+    assert.equal(response.status, 200)
+
+    const data = await response.json()
+    assert.equal(data.status, "UP")
+    assert.equal(data.database, "connected")
+    assert.ok(data.timestamp)
+    assert.equal(typeof data.uptime, "number")
+  } finally {
+    await close()
+  }
+})
+
+test("GET /health returns 503 Service Unavailable on database connectivity failure", async () => {
+  // Mock service that throws an error simulating a database connection failure
+  const mockFailureService = {
+    policy: async () => {
+      throw new Error("Connection timed out")
+    }
+  }
+
+  const { origin, close } = await listen(createAccessServer(mockFailureService))
+  try {
+    const response = await fetch(`${origin}/health`)
+    assert.equal(response.status, 503)
+
+    const data = await response.json()
+    assert.equal(data.error.code, "database_unavailable")
+    assert.match(data.error.message, /Database connection failure:/)
+  } finally {
+    await close()
+  }
+})
