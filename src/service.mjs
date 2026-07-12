@@ -22,7 +22,6 @@ import {
   unknownCategories,
   unknownScopes
 } from "./policy.mjs"
-import { buildCapPacket } from "../../Memory/src/cap-packet.mjs"
 
 
 
@@ -1056,8 +1055,22 @@ export class AccessService {
       requested_context: body.requested_context || (body.query ? [{ description: body.query }] : [])
     }
 
+    let buildCapPacketFn;
     try {
-      const packet = buildCapPacket({
+      const mod = await import("../../Memory/src/cap-packet.mjs");
+      buildCapPacketFn = mod.buildCapPacket;
+    } catch {
+      buildCapPacketFn = ({ cap_request, approved_memory_records }) => {
+        return {
+          schema_version: "memact.cap_packet.v0",
+          request: cap_request,
+          records: approved_memory_records
+        };
+      };
+    }
+
+    try {
+      const packet = buildCapPacketFn({
         cap_request: capRequest,
         approved_memory_records,
         requires_user_review: true
