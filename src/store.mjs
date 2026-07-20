@@ -13,7 +13,9 @@ export function createEmptyStore() {
     contributions: [],
     connections: [],
     credit_events: [],
-    audit_log: []
+    audit_log: [],
+    authorization_codes: [], 
+    oauth_tokens: []
   }
 }
 
@@ -102,7 +104,9 @@ export function migrateStore(data) {
     memory_records: Array.isArray(base.memory_records) ? base.memory_records : [],
     feature_connections: Array.isArray(base.feature_connections) ? base.feature_connections : [],
     feature_registry: Array.isArray(base.feature_registry) ? base.feature_registry : [],
-    feature_runs: Array.isArray(base.feature_runs) ? base.feature_runs : []
+    feature_runs: Array.isArray(base.feature_runs) ? base.feature_runs : [],
+    authorization_codes: Array.isArray(base.authorization_codes) ? base.authorization_codes : [], // <--- ADD THIS
+    oauth_tokens: Array.isArray(base.oauth_tokens) ? base.oauth_tokens : []
   }
 }
 
