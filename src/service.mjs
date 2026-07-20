@@ -125,6 +125,35 @@ export class AccessService {
     })
   }
 
+  async exchangeToken({ grantType, clientId, clientSecret, code, username, password }) {
+    if (grantType === "password") {
+      if (!username || !password) {
+        throw new AccessError(400, "missing_credentials", "Username and password are required for password grant type.")
+      }
+      const { user, session } = await this.signin({ email: username, password })
+      return {
+        access_token: session.token,
+        token_type: "Bearer",
+        expires_in: 3600,
+        user
+      }
+    }
+
+    if (grantType === "client_credentials") {
+      if (!clientSecret) {
+        throw new AccessError(400, "missing_client_secret", "Client secret (API key) is required for client_credentials grant type.")
+      }
+      const access = await this.verifyApiAccess(clientSecret)
+      return {
+        access_token: clientSecret,
+        token_type: "Bearer",
+        scopes: access.scopes || []
+      }
+    }
+
+    throw new AccessError(400, "unsupported_grant_type", `Unsupported grant_type: ${grantType}`)
+  }
+
   async registerApp(userId, { name, description = "", redirect_urls = [], developer_url = "", categories = DEFAULT_APP_CATEGORIES }) {
     const cleanName = String(name || "").trim()
     const slug = normalizeAppName(cleanName)

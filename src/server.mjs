@@ -148,6 +148,17 @@ async function route(service, request, url, body) {
     return service.signin(body)
   }
 
+  if (request.method === "POST" && (path === "/v1/token" || path === "/token")) {
+    return service.exchangeToken({
+      grantType: body?.grant_type || body?.grantType,
+      clientId: body?.client_id || body?.clientId,
+      clientSecret: body?.client_secret || body?.clientSecret,
+      code: body?.code,
+      username: body?.username,
+      password: body?.password
+    })
+  }
+
   // Public Identity address endpoints (username.memact.me)
   if (request.method === "GET" && path.startsWith("/u/")) {
     const isLlmTxt = path.endsWith("/llms.txt")

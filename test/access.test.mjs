@@ -240,3 +240,37 @@ test("deleting an app hides it and revokes related keys and permissions", async 
   const recreated = await service.listApps(signup.user.id)
   assert.equal(recreated.apps.length, 1)
 })
+
+
+test("exchangeToken handles password grant type successfully", async () => {
+  const service = new AccessService(new MemoryStore())
+  const user = await service.signup({ email: "oauth@example.com", password: "securepassword" })
+
+  const tokenResponse = await service.exchangeToken({
+    grantType: "password",
+    username: "oauth@example.com",
+    password: "securepassword"
+  })
+
+  assert.ok(tokenResponse.access_token)
+  assert.equal(tokenResponse.token_type, "Bearer")
+  assert.equal(tokenResponse.user.email, "oauth@example.com")
+})
+
+test("exchangeToken throws error when missing credentials for password grant", async () => {
+  const service = new AccessService(new MemoryStore())
+
+  await assert.rejects(
+    () => service.exchangeToken({ grantType: "password", username: "oauth@example.com" }),
+    /Username and password are required/
+  )
+})
+
+test("exchangeToken throws error for unsupported grant types", async () => {
+  const service = new AccessService(new MemoryStore())
+
+  await assert.rejects(
+    () => service.exchangeToken({ grantType: "authorization_code" }),
+    /Unsupported grant_type/
+  )
+})
