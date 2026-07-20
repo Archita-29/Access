@@ -5,6 +5,7 @@ import { loadLocalEnv } from "./env.mjs"
 import { JsonFileStore } from "./store.mjs"
 import { AccessError, AccessService } from "./service.mjs"
 import { CATEGORY_DEFINITIONS, KNOWLEDGE_GRAPH_CONTRACT, PORTABLE_CONTEXT_CONTRACT, SAFETY_RULES, SENSITIVE_CAPTURE_RULES } from "./policy.mjs"
+import { RateLimiter } from "./rate-limiter.mjs"
 
 export const auditLogger = {
   log: (entry) => {
@@ -22,7 +23,9 @@ const allowedOrigins = new Set(String(process.env.ALLOWED_ORIGINS || "http://loc
   .map((item) => item.trim())
   .filter(Boolean))
 
-export function createAccessServer(service) {
+export function createAccessServer(service, options = {}) {
+  const rateLimiter = options.rateLimiter || new RateLimiter()
+
   return http.createServer(async (request, response) => {
     let auditEntry = null; // This will hold our log data if it matches a context endpoint
 
@@ -48,8 +51,21 @@ export function createAccessServer(service) {
         return
       }
       const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`)
-      const body = await readJson(request)
       const path = url.pathname
+
+      // Early Rate Limiter and Anti-Abuse checks before loading the payload body
+      const apiKey = readMemactApiKey(request)
+      const limitResult = rateLimiter.check(request, apiKey)
+
+      response.setHeader("X-RateLimit-Limit", String(limitResult.limit))
+      response.setHeader("X-RateLimit-Remaining", String(limitResult.remaining))
+      response.setHeader("X-RateLimit-Reset", String(limitResult.reset))
+
+      if (!limitResult.allowed) {
+        throw new AccessError(429, "rate_limit_exceeded", "Too many requests. Please try again later.")
+      }
+
+      const body = await readJson(request)
 
       if (request.method === "POST" && (path === "/v1/cap/request" || path === "/v1/contributions/propose")) {
         auditEntry = {
