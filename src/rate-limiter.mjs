@@ -75,6 +75,7 @@ export class RateLimiter {
       : Math.ceil((now + this.windowMs) / 1000)
 
     if (timestamps.length >= max) {
+      console.warn(`[RateLimiter] Rate limit exceeded for key "${limitKey}" on path "${path}". Max: ${max}, Hits: ${timestamps.length}`)
       return {
         allowed: false,
         limit: max,
@@ -86,10 +87,14 @@ export class RateLimiter {
     timestamps.push(now)
     this.store.set(limitKey, timestamps)
 
+    const remaining = max - timestamps.length
+
+    console.info(`[RateLimiter] Request allowed for key "${limitKey}" on path "${path}". Remaining: ${remaining}/${max}`)
+    
     return {
       allowed: true,
       limit: max,
-      remaining: max - timestamps.length,
+      remaining: remaining,
       reset: resetTime
     }
   }

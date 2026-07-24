@@ -136,3 +136,40 @@ function listen(server) {
     })
   })
 }
+
+test("RateLimiter: logs allowed requests and rate-limit violations", async () => {
+  const infoLogs = []
+  const warnLogs = []
+
+  const originalInfo = console.info
+  const originalWarn = console.warn
+
+  // Intercept console logs
+  console.info = (msg) => infoLogs.push(msg)
+  console.warn = (msg) => warnLogs.push(msg)
+
+  try {
+    const limiter = new RateLimiter({ windowMs: 1000, ipMax: 1 })
+    const mockReq = {
+      url: "/v1/policy",
+      headers: { host: "localhost" },
+      socket: { remoteAddress: "127.0.0.1" }
+    }
+
+    // First request - Allowed
+    limiter.check(mockReq)
+    assert.equal(infoLogs.length, 1)
+    assert.match(infoLogs[0], /Request allowed/)
+
+    // Second request - Exceeded (Blocked)
+    limiter.check(mockReq)
+    assert.equal(warnLogs.length, 1)
+    assert.match(warnLogs[0], /Rate limit exceeded/)
+
+    limiter.close()
+  } finally {
+    // Restore original console methods
+    console.info = originalInfo
+    console.warn = originalWarn
+  }
+})
