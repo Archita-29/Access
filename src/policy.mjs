@@ -88,6 +88,17 @@ export const SCOPE_DEFINITIONS = Object.freeze({
     description: "Allow this app to register context category definitions. Legacy scope name.",
     grantsGraphRead: false
   },
+  "audit:read": {
+    label: "Read audit logs",
+    description: "Allow the app to read audit logs for compliance and monitoring purposes.",
+    grantsGraphRead: false,
+    sensitive: true
+  },
+  "audit:write": {
+    label:" Write audit logs",
+    description: "Allow the app to write audit logs for compliance and monitoring purposes.",
+    grantsGraphRead: false,
+  }
 })
 
 export const DEFAULT_APP_SCOPES = Object.freeze([
@@ -207,6 +218,10 @@ export const CATEGORY_DEFINITIONS = Object.freeze({
   "community": {
     label: "Communities",
     description: "Community spaces, server topics, group interests, and participation preferences."
+  },
+  "audit:logging": {
+    label: "Audit logging",
+    description: "System access logs,security audit events,and policy action records."
   }
 })
 
@@ -628,6 +643,34 @@ export const PORTABLE_CONTEXT_CONTRACT = Object.freeze({
   authority: "Apps receive scoped context from approved claims. Memact keeps raw capture, filtering, and sensitive exclusions local-first."
 })
 
+export const AUDIT_LOG_CONTRACT = Object.freeze({
+  logUnit: "audit_entry",
+  eventTypes: [
+    "user.signup",
+    "user.signin",
+    "user.external_session",
+    "app.create",
+    "app.delete",
+    "api_key.create",
+    "api_key.revoke",
+    "feature.connect",
+    "feature.disconnect",
+    "consent.grant",
+    "consent.update",
+    "consent.revoke",
+    "access.allow",
+    "access.deny",
+    "capture.event.accept"
+  ],
+  fields: {
+    id: "string (id prefix: aud_)",
+    user_id: "string",
+    action: "string",
+    details: "object",
+    created_at: "string (ISO 8601 timestamp)"
+  },
+  retentionLimit: 2000
+})
 
 export function normalizeScopes(scopes = []) {
   const known = new Set(Object.keys(SCOPE_DEFINITIONS))
@@ -712,6 +755,7 @@ function permissionInputs(scope) {
   if (scope === "schema:write") return ["approved evidence packets", "content units", "candidate nodes and edges"]
   if (scope === "graph:write") return ["schema packets", "evidence links", "approved nodes and edges"]
   if (scope === "memory:write") return ["retained schema packets", "approved summaries", "evidence-backed memory"]
+  if (scope === "audit:read" || scope === "audit:write") return ["user_id", "action", "event metadata", "timestamp"]
   return ["compiled memory objects allowed by consent"]
 }
 
@@ -723,6 +767,7 @@ function permissionOutputs(scope) {
   if (scope === "schema:write") return ["schema packets"]
   if (scope === "graph:write") return ["memory graph writes"]
   if (scope === "memory:write") return ["retained memories"]
+  if (scope === "audit:read" || scope === "audit:write") return ["audit logs"]
   return []
 }
 
@@ -731,6 +776,7 @@ function permissionStorageEffects(scope) {
   if (scope === "schema:write") return ["schema packets may be formed"]
   if (scope === "graph:write") return ["nodes, edges, and evidence links may be written"]
   if (scope === "memory:write") return ["approved activity may be retained as memory"]
+  if (scope === "audit:write") return ["audit log entry retained in store"]
   return ["read-only delivery; no new storage by this permission alone"]
 }
 
