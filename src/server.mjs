@@ -187,19 +187,25 @@ async function route(service, request, url, body) {
   // App/Agent propose contribution route
   if (request.method === "POST" && path === "/v1/contributions/propose") {
     return service.proposeContribution(readMemactApiKey(request), body, {
-      connectionId: request.headers["x-memact-connection-id"]
+      connectionId: request.headers["x-memact-connection-id"],
+      database_partition: readDatabasePartition(request, url)
+    })
+  }
+
+  // App/Agent Context Rectification Protocol (CRP) route
+  if (request.method === "POST" && path === "/v1/contributions/rectify") {
+    return service.rectifyContribution(readMemactApiKey(request), body, {
+      connectionId: request.headers["x-memact-connection-id"],
+      database_partition: readDatabasePartition(request, url)
     })
   }
 
   // Scoped Context Packet (CAP) request route
   if (request.method === "POST" && path === "/v1/cap/request") {
     return service.requestContextPacket(readMemactApiKey(request), body, {
-      connectionId: request.headers["x-memact-connection-id"]
+      connectionId: request.headers["x-memact-connection-id"],
+      database_partition: readDatabasePartition(request, url)
     })
-  }
-
-  if (request.method === "GET" && path === "/v1/credits") {
-    return service.listCredits(readMemactApiKey(request))
   }
 
   // User authenticated session
@@ -285,6 +291,16 @@ function isContextDefinitionPath(path) {
 function isSubContextDefinitionPath(path) {
   return (path.startsWith("/v1/context/") || path.startsWith("/v1/schemas/"))
     && (path.endsWith("/subcontexts") || path.endsWith("/subschemas"))
+}
+
+function readDatabasePartition(request, url) {
+  const headerPartition = request.headers["x-database-partition"];
+  if (headerPartition) return headerPartition;
+
+  const queryPartition = url?.searchParams?.get("database_partition");
+  if (queryPartition) return queryPartition;
+
+  return "db_work"; 
 }
 
 function parseList(value) {
@@ -421,7 +437,7 @@ function send(response, status, payload, request) {
     response.setHeader("Access-Control-Allow-Origin", origin)
     response.setHeader("Vary", "Origin")
   }
-  response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Memact-API-Key, X-Memact-Connection-Id")
+  response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Memact-API-Key, X-Memact-Connection-Id,X-Database-Partition")
   response.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
   response.setHeader("X-Content-Type-Options", "nosniff")
   response.setHeader("Referrer-Policy", "no-referrer")
